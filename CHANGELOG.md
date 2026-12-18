@@ -2,6 +2,15 @@
 
 <!--next-version-placeholder-->
 
+## v2.1.0 (2026-12-18)
+
+### Features
+* **rbac:** handle missing identities and update passwords correctly
+
+### Build
+* **python:** support Python 3.15
+* **python:** support Python 3.14
+
 ## v2.0.2 (2026-09-18)
 
 ### Fix
