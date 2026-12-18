@@ -33,8 +33,7 @@ Edge Cases Handled:
 
 import logging
 import typing as t
-
-from typing_extensions import NotRequired, Unpack
+from typing import NotRequired, Unpack
 
 from . import model
 from .model import (
@@ -57,7 +56,7 @@ else:
     from pydal import DAL as pyDAL
     from typedal import TypeDAL
 
-    DAL: t.TypeAlias = pyDAL | TypeDAL
+    type DAL = pyDAL | TypeDAL
 
 
 _pylog = logging.getLogger(__name__)
@@ -224,12 +223,12 @@ class AuthRbac:
                 gid=gid,
             )
             rec = model.get_user(self.db, object_id)
-        return dict(
-            object_id=rec.object_id,
-            email=rec.email,
-            firstname=rec.firstname,
-            fullname=rec.fullname,
-        )
+        return {
+            "object_id": rec.object_id,
+            "email": rec.email,
+            "firstname": rec.firstname,
+            "fullname": rec.fullname,
+        }
 
     def add_item(
         self,
@@ -283,8 +282,10 @@ class AuthRbac:
                 object_type="item",
             )
             rec = model.get_identity(self.db, object_id, object_type="item")
+            if rec is None:
+                raise RuntimeError(f"Item {object_id} not found after creating it")
 
-        return dict(object_id=rec.object_id, email=rec.email, name=rec.firstname)
+        return {"object_id": rec.object_id, "email": rec.email, "name": rec.firstname}
 
     def add_identity(
         self,
@@ -341,7 +342,9 @@ class AuthRbac:
                 gid=gid,
             )
             rec = model.get_identity(self.db, object_id, object_type=object_type)
-        return dict(object_id=rec.object_id, email=rec.email, name=rec.fullname)
+            if rec is None:
+                raise RuntimeError(f"Identity {object_id} not found after creating it")
+        return {"object_id": rec.object_id, "email": rec.email, "name": rec.fullname}
 
     def add_group(
         self,
@@ -384,7 +387,7 @@ class AuthRbac:
         else:
             object_id = model.add_group(self.db, email, name, member_of, gid=gid)
             rec = model.get_group(self.db, object_id)
-        return dict(object_id=rec.object_id, email=rec.email, name=rec.firstname)
+        return {"object_id": rec.object_id, "email": rec.email, "name": rec.firstname}
 
     def update_identity(
         self,
@@ -419,12 +422,14 @@ class AuthRbac:
         """
 
         user = model.get_identity(self.db, object_id)
+        if user is None:
+            raise ValueError(f"Identity {object_id} not found")
         user.update_record(
             email=email.lower().strip() if email else user.email,
             firstname=name if name else firstname if firstname else user.firstname,
             lastname=lastname if lastname else user.lastname,
             fullname=fullname if fullname else user.fullname,
-            password=Password.encode(password) if password else user.encoded_password,
+            encoded_password=Password.encode(password) if password else user.encoded_password,
         )
         # self.# db.commit()
 
@@ -461,21 +466,21 @@ class AuthRbac:
         if not (rec := model.get_user(self.db, key)):
             return None
 
-        result: UserDict = dict(
-            object_id=rec.object_id,
-            email=rec.email,
-            firstname=rec.firstname,
-            fullname=rec.fullname,
-        )
+        result: UserDict = {
+            "object_id": rec.object_id,
+            "email": rec.email,
+            "firstname": rec.firstname,
+            "fullname": rec.fullname,
+        }
         if return_memberships:
             result["memberships"] = [
-                dict(
-                    object_id=m.object_id,
-                    object_type=m.object_type,
-                    email=m.email,
-                    firstname=m.firstname,
-                    fullname=m.fullname,
-                )
+                {
+                    "object_id": m.object_id,
+                    "object_type": m.object_type,
+                    "email": m.email,
+                    "firstname": m.firstname,
+                    "fullname": m.fullname,
+                }
                 for m in model.get_memberships(self.db, rec.object_id, bare=False)
             ]
         return result
@@ -504,24 +509,23 @@ class AuthRbac:
         if not (group_rec := model.get_group(self.db, key)):
             return None
 
-        members = []
+        members: list[MinimalIdentityDict] = []
         if return_members:
-            members = model.get_members(self.db, group_rec.object_id, bare=False)
             members = [
-                dict(
-                    object_id=member.object_id,
-                    object_type=member.object_type,
-                    email=member.email,
-                    name=member.firstname,
-                )
-                for member in members
+                {
+                    "object_id": member.object_id,
+                    "object_type": member.object_type,
+                    "email": member.email,
+                    "name": member.firstname,
+                }
+                for member in model.get_members(self.db, group_rec.object_id, bare=False)
             ]
 
-        result: GroupDict = dict(
-            object_id=group_rec.object_id,
-            email=group_rec.email,
-            name=group_rec.firstname,
-        )
+        result: GroupDict = {
+            "object_id": group_rec.object_id,
+            "email": group_rec.email,
+            "name": group_rec.firstname,
+        }
         if return_members:
             result["members"] = members
         return result

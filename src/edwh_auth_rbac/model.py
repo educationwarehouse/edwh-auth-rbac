@@ -42,13 +42,12 @@ import hashlib
 import hmac
 import typing as t
 import uuid
-from typing import Optional
+from typing import Required
 from uuid import UUID
 
 import dateutil.parser
 from pydal import DAL, Field, SQLCustomType
 from pydal.objects import SQLALL, Query, Table
-from typing_extensions import Required
 
 from .helpers import IS_IN_LIST
 
@@ -72,17 +71,16 @@ class HasIdentityKey(t.TypedDict):
     object_id: str
 
 
-IdentityKey: t.TypeAlias = str | int | UUID | HasIdentityKey
+type IdentityKey = str | int | UUID | HasIdentityKey
 ObjectTypes = t.Literal["user", "group", "item"]
-When: t.TypeAlias = str | dt.datetime | t.Type[DEFAULT]
+type When = str | dt.datetime | type[DEFAULT]
 
-DEFAULT_STARTS = dt.datetime(2000, 1, 1)
-DEFAULT_ENDS = dt.datetime(3000, 1, 1)
+# permissions are stored as naive (local) datetimes, so these bounds are naive too
+DEFAULT_STARTS = dt.datetime(2000, 1, 1)  # noqa: DTZ001
+DEFAULT_ENDS = dt.datetime(3000, 1, 1)  # noqa: DTZ001
 
-T = t.TypeVar("T")
 
-
-def unstr_datetime(s: When | T) -> dt.datetime | T:
+def unstr_datetime[T](s: When | T) -> dt.datetime | T:
     """json helper... might values arrive as str"""
     return dateutil.parser.parse(s) if isinstance(s, str) else t.cast(T, s)
 
@@ -120,7 +118,7 @@ class Password:
     """
 
     @classmethod
-    def hmac_hash(cls, value: str, key: str, salt: Optional[str] = None) -> str:
+    def hmac_hash(cls, value: str, key: str, salt: str | None = None) -> str:
         digest_alg = hashlib.sha512
         d = hmac.new(str(key).encode(), str(value).encode(), digest_alg)
         if salt:
@@ -138,18 +136,18 @@ class Password:
         return salt + ":" + cls.hmac_hash(value=password, key="secret_start", salt=salt)
 
 
-def is_uuid(s: str | UUID) -> bool:
+def is_uuid(s: object) -> bool:
     if isinstance(s, UUID):
         return True
 
     try:
-        UUID(s)
+        UUID(str(s))
         return True
-    except Exception:
+    except ValueError:
         return False
 
 
-def key_lookup_query(db: DAL, identity_key: IdentityKey, object_type: Optional[ObjectTypes] = None) -> Query:
+def key_lookup_query(db: DAL, identity_key: IdentityKey | None, object_type: ObjectTypes | None = None) -> Query:
     """
     Builds a database query to find an identity based on various key formats.
 
@@ -181,9 +179,10 @@ def key_lookup_query(db: DAL, identity_key: IdentityKey, object_type: Optional[O
     """
 
     if isinstance(identity_key, dict):
+        lookup = t.cast(dict[str, t.Any], identity_key)
         return key_lookup_query(
             db,
-            identity_key.get("object_id") or identity_key.get("email") or identity_key.get("name"),
+            lookup.get("object_id") or lookup.get("email") or lookup.get("name"),
             object_type=object_type,
         )
     elif "@" in str(identity_key):
@@ -202,12 +201,31 @@ def key_lookup_query(db: DAL, identity_key: IdentityKey, object_type: Optional[O
     return query
 
 
+@t.overload
 def key_lookup(
     db: DAL,
     identity_key: IdentityKey,
-    object_type: Optional[ObjectTypes] = None,
+    object_type: ObjectTypes | None = None,
+    strict: t.Literal[True] = True,
+) -> str: ...
+
+
+@t.overload
+def key_lookup(
+    db: DAL,
+    identity_key: IdentityKey,
+    object_type: ObjectTypes | None = None,
+    *,
+    strict: bool,
+) -> str | None: ...
+
+
+def key_lookup(
+    db: DAL,
+    identity_key: IdentityKey,
+    object_type: ObjectTypes | None = None,
     strict: bool = True,
-) -> str:
+) -> str | None:
     """
     Looks up an object ID based on the provided identity key in the specified database.
     This function retrieves matching results and ensures correctness based on the strict
@@ -226,7 +244,8 @@ def key_lookup(
         ValueError: If strict is True and the number of results is not exactly one.
 
     Returns:
-        str: The object ID corresponding to the identity key if exactly one match is found.
+        str | None: The object ID corresponding to the identity key if exactly one match is found,
+            or None when strict is False and there isn't exactly one match.
     """
     # if isinstance(identity_key, str) and identity_key in SPECIAL_PERMISSIONS:
     #     return identity_key
@@ -264,7 +283,7 @@ class Identity(t.Protocol):
     created: dt.datetime
     email: str
     firstname: str
-    lastname: Optional[str]
+    lastname: str | None
     fullname: str
     encoded_password: str
 
@@ -385,12 +404,12 @@ def add_identity(
     db: DAL,
     email: str,
     member_of: list[IdentityKey],
-    name: Optional[str] = None,
-    firstname: Optional[str] = None,
-    fullname: Optional[str] = None,
-    password: Optional[str] = None,
-    gid: Optional[IdentityKey] = None,
-    object_type: Optional[ObjectTypes] = None,
+    name: str | None = None,
+    firstname: str | None = None,
+    fullname: str | None = None,
+    password: str | None = None,
+    gid: IdentityKey | None = None,
+    object_type: ObjectTypes | None = None,
 ) -> str:
     """
     Adds a new identity (user, group, or item) to the RBAC system.
@@ -470,7 +489,7 @@ def add_group(
     email: str,
     name: str,
     member_of: list[IdentityKey],
-    gid: Optional[str] = None,
+    gid: str | None = None,
 ):
     """
     Adds a new group identity to the RBAC system.
@@ -541,7 +560,7 @@ def remove_identity(db: DAL, object_id: IdentityKey) -> bool:
     return removed > 0
 
 
-def get_identity(db: DAL, key: IdentityKey | None, object_type: Optional[ObjectTypes] = None) -> Identity | None:
+def get_identity(db: DAL, key: IdentityKey | None, object_type: ObjectTypes | None = None) -> Identity | None:
     """
     :param db: dal db connection
     :param key: can be the email, id, or object_id
@@ -578,9 +597,9 @@ def get_group(db: DAL, key: IdentityKey):
 
 def authenticate_user(
     db: DAL,
-    password: Optional[str] = None,
-    user: Optional[Identity] = None,
-    key: Optional[IdentityKey] = None,
+    password: str | None = None,
+    user: Identity | None = None,
+    key: IdentityKey | None = None,
 ) -> bool:
     """
     Authenticates a user by validating their password against the stored hash.
@@ -705,7 +724,11 @@ def remove_membership(db: DAL, identity_key: IdentityKey, group_key: IdentityKey
     """
 
     identity = get_identity(db, identity_key)
+    if identity is None:
+        raise ValueError(f"Identity {identity_key} not found")
     group = get_group(db, group_key)
+    if group is None:
+        raise ValueError(f"Group {group_key} not found")
     query = db.membership.subject == identity.object_id
     query &= db.membership.member_of == group.object_id
     deleted = db(query).delete()
@@ -889,7 +912,7 @@ def remove_permission(
 
     identity_oid = key_lookup(db, identity_key)
     if when is DEFAULT:
-        when = dt.datetime.now()
+        when = dt.datetime.now()  # noqa: DTZ005 (naive by design, see DEFAULT_STARTS)
     else:
         when = unstr_datetime(when)
     # base object is is the root to check for, user or group
@@ -941,7 +964,7 @@ def with_alias(db: DAL, source: Table, alias: str) -> Table:
         tmp.bind(other)
         other[fieldname] = tmp
     if "id" in source and "id" not in other.fields:
-        other["id"] = other[source.id.name]
+        other["id"] = other[source["id"].name]
 
     if source_id := getattr(source, "_id", None):
         other._id = other[source_id.name]
@@ -995,7 +1018,7 @@ def has_permission(
 
     # the permission system
     if when is DEFAULT:
-        when = dt.datetime.now()
+        when = dt.datetime.now()  # noqa: DTZ005 (naive by design, see DEFAULT_STARTS)
     else:
         when = unstr_datetime(when)
     # base object is is the root to check for, user or group
@@ -1007,10 +1030,10 @@ def has_permission(
     # right = db.recursive_memberships.with_alias('right')
 
     # end of ugly hack
-    query = left.root == root_oid  # | (left.root == "*")
-    query &= right.root == target_oid  # | (right.root == "*")
-    query &= permission.identity_object_id == left.object_id  # | (permission.identity_object_id == "*")
-    query &= permission.target_object_id == right.object_id  # | (permission.target_object_id == "*")
+    query = left["root"] == root_oid  # | (left["root"] == "*")
+    query &= right["root"] == target_oid  # | (right["root"] == "*")
+    query &= permission.identity_object_id == left["object_id"]  # | (permission.identity_object_id == "*")
+    query &= permission.target_object_id == right["object_id"]  # | (permission.target_object_id == "*")
     query &= (permission.privilege == privilege) | (permission.privilege == "*")
     query &= permission.starts <= when
     query &= permission.ends >= when
@@ -1047,7 +1070,7 @@ def get_permissions(
     root_oid = key_lookup(db, user_or_group_key)
 
     if when is DEFAULT:
-        when = dt.datetime.now()
+        when = dt.datetime.now()  # noqa: DTZ005 (naive by design, see DEFAULT_STARTS)
     else:
         when = unstr_datetime(when)
 
@@ -1055,10 +1078,10 @@ def get_permissions(
     left = with_alias(db, db.recursive_memberships, "left")
     right = with_alias(db, db.recursive_memberships, "right")
 
-    query = left.root == root_oid
-    query &= right.root == db.identity.object_id
-    query &= permission.identity_object_id == left.object_id
-    query &= permission.target_object_id == right.object_id
+    query = left["root"] == root_oid
+    query &= right["root"] == db.identity.object_id
+    query &= permission.identity_object_id == left["object_id"]
+    query &= permission.target_object_id == right["object_id"]
 
     if privilege:
         query &= (permission.privilege == privilege) | (permission.privilege == "*")
@@ -1066,7 +1089,7 @@ def get_permissions(
     query &= permission.starts <= when
     query &= permission.ends >= when
 
-    rows = db(query).select(right.object_id, distinct=True)
+    rows = db(query).select(right["object_id"], distinct=True)
     return [row.object_id for row in rows]
 
 
@@ -1103,7 +1126,7 @@ def get_permissions_subquery(
     root_oid = key_lookup(db, user_or_group_key)
 
     if when is DEFAULT:
-        when = dt.datetime.now()
+        when = dt.datetime.now()  # noqa: DTZ005 (naive by design, see DEFAULT_STARTS)
     else:
         when = unstr_datetime(when)
 
@@ -1111,10 +1134,10 @@ def get_permissions_subquery(
     left = with_alias(db, db.recursive_memberships, "left")
     right = with_alias(db, db.recursive_memberships, "right")
 
-    query = left.root == root_oid
-    query &= right.root == db.identity.object_id
-    query &= permission.identity_object_id == left.object_id
-    query &= permission.target_object_id == right.object_id
+    query = left["root"] == root_oid
+    query &= right["root"] == db.identity.object_id
+    query &= permission.identity_object_id == left["object_id"]
+    query &= permission.target_object_id == right["object_id"]
 
     if privilege:
         query &= (permission.privilege == privilege) | (permission.privilege == "*")
@@ -1122,4 +1145,4 @@ def get_permissions_subquery(
     query &= permission.starts <= when
     query &= permission.ends >= when
 
-    return db(query)._select(right.object_id)
+    return db(query)._select(right["object_id"])
