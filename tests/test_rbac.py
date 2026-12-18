@@ -7,7 +7,7 @@ import pytest
 from pydal import DAL
 
 from src.edwh_auth_rbac.migrations import add_integer_ids_to_recursive_views_20260619_001, rbac_views
-from src.edwh_auth_rbac.model import define_auth_rbac_model
+from src.edwh_auth_rbac.model import RbacKwargs, define_auth_rbac_model
 from src.edwh_auth_rbac.rbac import AuthRbac
 
 namespace = uuid.UUID("84f5c757-4be0-49c8-a3ba-4f4d79167839")
@@ -36,7 +36,7 @@ def database(tmpdir):
         def __enter__(self):
             self.db = DAL("sqlite://auth_rbac.sqlite", folder=tmpdir)
 
-            settings = dict(allowed_types=["user", "group", "item"], migrate=True)
+            settings: RbacKwargs = {"allowed_types": ["user", "group", "item"], "migrate": True}
 
             define_auth_rbac_model(self.db, settings)
             rbac_views(self.db)
@@ -56,9 +56,8 @@ def rbac(database):
 
 
 @pytest.fixture(scope="module")
-def store(_=dotmap.DotMap()):
-    print("store", _)
-    return _
+def store():
+    return dotmap.DotMap()
 
 
 @pytest.mark.incremental

@@ -7,7 +7,7 @@ name = "edwh-auth-rbac"
 version = "2.0.2"
 description = 'Recursive Memberships and Permissions for the Education Warehouse Authentication System'
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "MIT"
 keywords = ['edwh', 'omgeving', 'whitelabel']
 authors = [
@@ -16,7 +16,6 @@ authors = [
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
@@ -33,7 +32,8 @@ dev = [
     'dotmap',
     "edwh",
     "edwh-migrate",
-    "su6[all]",
+    "ruff",
+    "ty",
     "testcontainers",
     "requests<2.32", # 2.32 breaks testcontainers
     "psycopg2-binary",
@@ -91,39 +91,12 @@ feat = "minor"
 fix = "patch"
 perf = "patch"
 
-[tool.su6]
-directory = "src"
-include = []
-exclude = []
-# 'all':
-stop-after-first-failure = false
-# pytest:
-coverage = 100
-badge = true
-# --format json indent
-json-indent = 4
-
-[tool.black]
-target-version = ["py311"]
-line-length = 120
-# 'extend-exclude' excludes files or directories in addition to the defaults
-extend-exclude = '''
-# A regex preceded with ^/ will apply only to files and directories
-# in the root of the project.
-(
-  ^.*\.bak\/.+     # ignore every .bak directory
-  ^.*venv.+\/.+    # ignore every venv directory
-  venv.+|.+\.bak   # idk why it suddenly works, let's not touch it
-)
-'''
-
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 120
 
-[tool.isort]
-profile = "black"
-extend_skip_glob = ["venv*"]
+[tool.ruff.lint]
+extend-select = ["I"]
 
 [tool.pytest.ini_options]
 pythonpath = [

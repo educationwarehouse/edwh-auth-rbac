@@ -107,7 +107,6 @@ def rbac_views(db: DAL):
     """
     wipe_views(db)
 
-    #
     db.executesql(
         """
         CREATE VIEW recursive_memberships AS

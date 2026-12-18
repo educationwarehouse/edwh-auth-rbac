@@ -4,6 +4,7 @@
 import functools
 import os
 import time
+import typing as t
 
 from pydal import DAL
 from termcolor import cprint
@@ -40,13 +41,15 @@ class TimedProxy[T]:
         cprint(f"Total took {duration_ms:.2f}ms", "blue")
 
 
-def timed[T](cls: T, **kw) -> T:
-    return TimedProxy(cls, **kw)
+def timed[T](obj: T, **kw) -> tuple[T, TimedProxy[T]]:
+    """Wrap obj in a TimedProxy; returns it typed as the original object, plus the proxy itself."""
+    proxy = TimedProxy(obj, **kw)
+    return t.cast(T, proxy), proxy
 
 
 def main():
     db = DAL(os.environ["MIGRATE_URI"])
-    rbac = timed(AuthRbac(db), thresh=50)
+    rbac, timer = timed(AuthRbac(db), thresh=50)
 
     rbac.define_model(allowed_types=["user", "group", "item"], migrate=False)
 
@@ -69,6 +72,7 @@ def main():
     assert rbac.has_membership(non_admin, user_organisation.object_id)
 
     example_item = rbac.get_identity("378d3b39-1f21-4810-91c2-5847f1ceee2c")
+    assert example_item
 
     assert rbac.has_permission(user_organisation.object_id, example_item.object_id, "*")  # ~60ms
     assert rbac.has_permission(non_admin, example_item.object_id, "*")  # ~60ms
@@ -93,7 +97,7 @@ def main():
     assert not rbac.has_permission(new_user, new_item, "read")
 
     print("all assertions seem fine")
-    rbac.total()
+    timer.total()
 
     # sorted_timings = sorted((
     #     (query[:100], ms) for query, ms in db._timings
